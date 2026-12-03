@@ -44,7 +44,14 @@ local SCHEMES = {
             require("ssl.https"), 'LuaSocket: LuaSec not found')
           local tcp = assert(
             https.tcp, 'LuaSocket: Function tcp() not available from LuaSec')
+          if t.proxy_tunnel then
+              socket.try(https.PROXY_TUNNEL,
+                  'LuaSocket: LuaSec CONNECT support required')
+          end
           return tcp(t) end }}
+
+-- Capability check for LuaSec's public HTTPS request API.
+_M.PROXY_TUNNEL = true
 
 -----------------------------------------------------------------------------
 -- Reads MIME headers from a connection, unfolding where needed
@@ -219,7 +226,7 @@ end
 local function adjusturi(reqt)
     local u = reqt
     -- if there is a proxy, we need the full url. otherwise, just a part.
-    if not reqt.proxy and not _M.PROXY then
+    if reqt.proxy_tunnel or (not reqt.proxy and not _M.PROXY) then
         u = {
            path = socket.try(reqt.path, "invalid path 'nil'"),
            params = reqt.params,
@@ -230,12 +237,10 @@ local function adjusturi(reqt)
     return url.build(u)
 end
 
-local function adjustproxy(reqt)
-    local proxy = reqt.proxy or _M.PROXY
+local function adjustproxy(reqt, proxy, tunnel)
     if proxy then
-        proxy = url.parse(proxy)
-        proxy.port = proxy.port or 3128
-        proxy.create = SCHEMES[proxy.scheme].create(reqt)
+        proxy.create = tunnel and SCHEMES.https.create(reqt)
+            or SCHEMES[proxy.scheme].create(reqt)
         return proxy.host, proxy.port, proxy.create
     else
         return reqt.host, reqt.port, reqt.create
@@ -291,16 +296,50 @@ local function adjustrequest(reqt)
     -- default to scheme particulars
     local schemedefs, host, port, method
         = SCHEMES[nreqt.scheme], nreqt.host, nreqt.port, nreqt.method
-    if not nreqt.create then nreqt.create = schemedefs.create(nreqt) end
     if not (port and port ~= '') then nreqt.port = schemedefs.port end
     if not (method and method ~= '') then nreqt.method = 'GET' end
     if not (host and host ~= "") then
         socket.try(nil, "invalid host '" .. base.tostring(nreqt.host) .. "'")
     end
+
+    local proxy = reqt.proxy or _M.PROXY
+    if proxy then
+        proxy = url.parse(proxy) or {}
+        if not reqt.create and nreqt.scheme == "https" then
+            socket.try(proxy.scheme == "http" and proxy.host,
+                "unsupported HTTPS proxy")
+        end
+        proxy.port = proxy.port or 3128
+    end
+    local tunnel = not reqt.create
+        and nreqt.scheme == "https"
+        and proxy and proxy.scheme == "http"
+    if tunnel then
+        nreqt.proxy_tunnel = {
+            host = nreqt.host,
+            port = nreqt.port,
+            user = proxy.user and url.unescape(proxy.user),
+            password = proxy.password and url.unescape(proxy.password)
+        }
+    elseif not nreqt.create then
+        nreqt.create = schemedefs.create(nreqt)
+    end
+
     -- compute uri if user hasn't overridden
-    nreqt.uri = reqt.uri or adjusturi(nreqt)
+    if tunnel then nreqt.uri = adjusturi(nreqt)
+    else nreqt.uri = reqt.uri or adjusturi(nreqt) end
     -- adjust headers in request
     nreqt.headers = adjustheaders(nreqt)
+    if tunnel then
+        -- URL credentials were decoded above; only an explicit header
+        -- overrides them (not adjustheaders' legacy credential encoding).
+        for name, value in base.pairs(reqt.headers or {}) do
+            if string.lower(name) == "proxy-authorization" then
+                nreqt.proxy_tunnel.authorization = value
+            end
+        end
+        nreqt.headers["proxy-authorization"] = nil
+    end
     if nreqt.source
         and not nreqt.headers["content-length"]
         and not nreqt.headers["transfer-encoding"]
@@ -308,12 +347,12 @@ local function adjustrequest(reqt)
         nreqt.headers["transfer-encoding"] = "chunked"
     end
 
-    -- ajust host and port if there is a proxy
+    -- adjust host and port if there is a proxy
     local proxy_create
-    nreqt.host, nreqt.port, proxy_create = adjustproxy(nreqt)
+    nreqt.host, nreqt.port, proxy_create = adjustproxy(nreqt, proxy, tunnel)
     if not reqt.create then nreqt.create = proxy_create end
 
-    return nreqt
+    return nreqt, tunnel
 end
 
 local function shouldredirect(reqt, code, headers)
@@ -345,7 +384,7 @@ end
 -- forward declarations
 local trequest, tredirect
 
---[[local]] function tredirect(reqt, location)
+--[[local]] function tredirect(reqt, location, tunnel)
     -- the RFC says the redirect URL may be relative
     local newurl = url.absolute(reqt.url, location)
     -- if switching schemes, reset port and create function
@@ -353,7 +392,7 @@ local trequest, tredirect
         reqt.port = nil
         reqt.create = nil end
     -- make new request
-    local result, code, headers, status = trequest {
+    local newreqt = {
         url = newurl,
         source = reqt.source,
         sink = reqt.sink,
@@ -363,6 +402,16 @@ local trequest, tredirect
         nredirects = (reqt.nredirects or 0) + 1,
         create = reqt.create
     }
+    if tunnel then
+        for _, option in base.ipairs {
+            "verify", "cafile", "capath", "depth", "verifyext", "hostflags",
+            "protocol", "options", "ciphers", "ciphersuites", "curve",
+            "curveslist", "alpn"
+        } do
+            newreqt[option] = reqt[option]
+        end
+    end
+    local result, code, headers, status = trequest(newreqt)
     -- pass location header back as a hint we redirected
     headers = headers or {}
     headers.location = headers.location or location
@@ -372,7 +421,7 @@ end
 --[[local]] function trequest(reqt)
     -- we loop until we get what we want, or
     -- until we are sure there is no way to get it
-    local nreqt = adjustrequest(reqt)
+    local nreqt, tunnel = adjustrequest(reqt)
     local h = _M.open(nreqt.host, nreqt.port, nreqt.create)
     -- send request line and headers
     h:sendrequestline(nreqt.method, nreqt.uri)
@@ -398,9 +447,11 @@ end
     headers = h:receiveheaders()
     -- at this point we should have a honest reply from the server
     -- we can't redirect if we already used the source, so we report the error
-    if shouldredirect(nreqt, code, headers) and not nreqt.source then
+    if shouldredirect(nreqt, code, headers) and not nreqt.source
+        and not (tunnel and (reqt.certificate or reqt.certificates or reqt.key
+            or reqt.psk or reqt.dane)) then
         h:close()
-        return tredirect(reqt, headers.location)
+        return tredirect(reqt, headers.location, tunnel)
     end
     -- here we are finally done
     if shouldreceivebody(nreqt, code) then
