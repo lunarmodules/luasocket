@@ -83,7 +83,7 @@ a nice bitlib in the core
 - added family to return of getsockname and getpeername
   and added modification to the manual to describe
 
-- connect and bind try all adresses returned by getaddrinfo
+- connect and bind try all addresses returned by getaddrinfo
 - document headers.lua?
 - update copyright date everywhere?
 - remove RCSID from files?
