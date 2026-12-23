@@ -9,7 +9,6 @@
 -----------------------------------------------------------------------------
 local string = require("string")
 local base = _G
-local table = require("table")
 local socket = require("socket")
 
 socket.url = {}
@@ -325,13 +324,15 @@ end
 function _M.parse_path(path)
     local parsed = {}
     path = path or ""
-    --path = string.gsub(path, "%s", "")
-    string.gsub(path, "([^/]+)", function (s) table.insert(parsed, s) end)
-    for i = 1, #parsed do
-        parsed[i] = _M.unescape(parsed[i])
-    end
     if string.sub(path, 1, 1) == "/" then parsed.is_absolute = 1 end
     if string.sub(path, -1, -1) == "/" then parsed.is_directory = 1 end
+    -- The flags account for the outer slashes. Keep empty segments between them.
+    local start = parsed.is_absolute and 2 or 1
+    while start <= #path do
+        local slash = string.find(path, "/", start, true) or #path + 1
+        parsed[#parsed + 1] = _M.unescape(string.sub(path, start, slash - 1))
+        start = slash + 1
+    end
     return parsed
 end
 
