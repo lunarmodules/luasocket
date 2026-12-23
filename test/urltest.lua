@@ -91,15 +91,15 @@ end
 
 print("testing URL parsing")
 check_parse_url{
-    url = "scheme://user:pass$%?#wd@host:port/path;params?query#fragment",
+    url = "scheme://user:pass$%25%3F%23wd@host:port/path;params?query#fragment",
     scheme = "scheme",
-    authority = "user:pass$%?#wd@host:port",
+    authority = "user:pass$%25%3F%23wd@host:port",
     host = "host",
     hosttype = "name",
     hostname = "host",
     port = "port",
-    userinfo = "user:pass$%?#wd",
-    password = "pass$%?#wd",
+    userinfo = "user:pass$%25%3F%23wd",
+    password = "pass$%25%3F%23wd",
     user = "user",
     path = "/path",
     params = "params",
@@ -107,15 +107,15 @@ check_parse_url{
     fragment = "fragment"
 }
 check_parse_url{
-    url = "scheme://user:pass?#wd@host:port/path;params?query#fragment",
+    url = "scheme://user:pass%3F%23wd@host:port/path;params?query#fragment",
     scheme = "scheme",
-    authority = "user:pass?#wd@host:port",
+    authority = "user:pass%3F%23wd@host:port",
     host = "host",
     hosttype = "name",
     hostname = "host",
     port = "port",
-    userinfo = "user:pass?#wd",
-    password = "pass?#wd",
+    userinfo = "user:pass%3F%23wd",
+    password = "pass%3F%23wd",
     user = "user",
     path = "/path",
     params = "params",
@@ -139,15 +139,15 @@ check_parse_url{
     fragment = "fragment"
 }
 check_parse_url{
-    url = "scheme://user:pass#wd@host:port/path;params?query#fragment",
+    url = "scheme://user:pass%23wd@host:port/path;params?query#fragment",
     scheme = "scheme",
-    authority = "user:pass#wd@host:port",
+    authority = "user:pass%23wd@host:port",
     host = "host",
     hosttype = "name",
     hostname = "host",
     port = "port",
-    userinfo = "user:pass#wd",
-    password = "pass#wd",
+    userinfo = "user:pass%23wd",
+    password = "pass%23wd",
     user = "user",
     path = "/path",
     params = "params",
@@ -155,19 +155,37 @@ check_parse_url{
     fragment = "fragment"
 }
 check_parse_url{
-    url = "scheme://user:pass#wd@host:port/path;params?query",
+    url = "scheme://user:pass%23wd@host:port/path;params?query",
     scheme = "scheme",
-    authority = "user:pass#wd@host:port",
+    authority = "user:pass%23wd@host:port",
     host = "host",
     hosttype = "name",
     hostname = "host",
     port = "port",
-    userinfo = "user:pass#wd",
-    password = "pass#wd",
+    userinfo = "user:pass%23wd",
+    password = "pass%23wd",
     user = "user",
     path = "/path",
     params = "params",
     query = "query",
+}
+check_parse_url{
+    url = "scheme://host?user@example.org",
+    scheme = "scheme",
+    authority = "host",
+    host = "host",
+    hosttype = "name",
+    hostname = "host",
+    query = "user@example.org"
+}
+check_parse_url{
+    url = "scheme://host#user@example.org",
+    scheme = "scheme",
+    authority = "host",
+    host = "host",
+    hosttype = "name",
+    hostname = "host",
+    fragment = "user@example.org"
 }
 check_parse_url{
     url = "scheme://userinfo@host:port/path;params?query#fragment",
