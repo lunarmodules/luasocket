@@ -358,6 +358,9 @@ Breaks a <tt>&lt;path&gt;</tt> URL component into all its
 
 <p class=description>
 <tt>Path</tt> is a string with the path to be parsed.
+Consecutive slashes delimit empty segments. For example,
+<tt>a//b</tt> gives <tt>{"a", "", "b"}</tt>. A leading slash sets
+<tt>is_absolute</tt> and a trailing slash sets <tt>is_directory</tt>.
 </p>
 
 <p class=return>

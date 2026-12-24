@@ -90,6 +90,9 @@ local check_parse_url = function(gaba)
 end
 
 print("testing URL parsing")
+local path = "http://www.example.com/cgilua/index.lua?a=2#there"
+assert(socket.url.build_path(socket.url.parse_path(path), true) == path)
+
 check_parse_url{
     url = "scheme://user:pass$%?#wd@host:port/path;params?query#fragment",
     scheme = "scheme",
@@ -900,6 +903,9 @@ check_parse_path("eu/tu/ele/nos/vos/eles/",
     { "eu", "tu", "ele", "nos", "vos", "eles"; is_directory = 1})
 check_parse_path("/", { is_absolute = 1, is_directory = 1})
 check_parse_path("", { })
+check_parse_path("//", { ""; is_absolute = 1, is_directory = 1 })
+check_parse_path("//a///b//", { "", "a", "", "", "b", ""; is_absolute = 1, is_directory = 1 })
+check_parse_path("a//%2F/b", { "a", "", "/", "b" })
 check_parse_path("eu%01/%02tu/e%03l%04e/nos/vos%05/e%12les/",
     { "eu\1", "\2tu", "e\3l\4e", "nos", "vos\5", "e\18les"; is_directory = 1})
 check_parse_path("eu/tu", { "eu", "tu" })
@@ -922,6 +928,7 @@ check_invert("//net_loc")
 check_invert("http:a/b/d/c.html")
 check_invert("//net_loc/a/b/d/c.html")
 check_invert("http://net_loc/a/b/d/c.html")
+check_invert("http://net_loc/a//b/?query#fragment")
 check_invert("//who:isit@net_loc")
 check_invert("http://he:man@boo.bar/a/b/c/i.html;type=moo?this=that#mark")
 check_invert("/b/c/d#fragment")
